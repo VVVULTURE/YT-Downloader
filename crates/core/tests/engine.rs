@@ -67,6 +67,13 @@ fn fake(scenario: &str, args: &[String]) {
                 produce(args, "Clip-abc.mp4");
             }
         }
+        "list-link" => {
+            if probing {
+                println!(r#"{{"_type":"playlist","entries":[]}}"#);
+            } else {
+                produce(args, "First-abc.mp4");
+            }
+        }
         "playlist-partial" => {
             // The download archive means only the first pass produces files.
             let archive = PathBuf::from(value(args, "--download-archive").expect("archive"));
@@ -181,6 +188,13 @@ async fn reuses_the_probe_for_the_download() {
     assert_eq!((names(&out.files), f.calls()), (vec!["Clip-abc.mp4".to_string()], 2));
 }
 
+async fn a_list_link_is_probed_only_once() {
+    let f = Fixture::new("list-link");
+    let request = DownloadRequest { mode: Mode::Video, ..link() };
+    let out = run(&f.tools, request, &f.options, &CancellationToken::new(), |_| {}).await.unwrap();
+    assert_eq!((out.files.len(), f.calls()), (1, 2));
+}
+
 async fn keeps_the_good_entries_of_a_playlist() {
     let f = Fixture::new("playlist-partial");
     let request = DownloadRequest { playlist: true, ..link() };
@@ -238,6 +252,7 @@ fn main() {
         does_not_retry_a_private_video,
         reports_an_unavailable_resolution_without_downloading,
         reuses_the_probe_for_the_download,
+        a_list_link_is_probed_only_once,
         keeps_the_good_entries_of_a_playlist,
         cancel_kills_the_whole_process_tree,
         rejects_foreign_links_when_youtube_only,

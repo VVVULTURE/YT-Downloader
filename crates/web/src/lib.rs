@@ -226,7 +226,9 @@ impl Panel {
                 }
                 Ok((200, _)) => {
                     // Still there: listen again (the stored id is kept).
-                    if let Some(follow) = panel.job.borrow_mut().take() {
+                    // Taken first: `follow` borrows the slot again.
+                    let old = panel.job.borrow_mut().take();
+                    if let Some(follow) = old {
                         follow.source.close();
                         spawn_local(async move { drop(follow) });
                         panel.follow(id);

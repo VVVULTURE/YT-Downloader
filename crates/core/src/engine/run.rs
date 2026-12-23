@@ -189,6 +189,15 @@ fn heights_of(info: &str) -> Vec<u16> {
     heights
 }
 
+fn is_list(info: &str) -> bool {
+    #[derive(Deserialize)]
+    struct Info {
+        #[serde(rename = "_type")]
+        kind: Option<String>,
+    }
+    serde_json::from_str::<Info>(info).is_ok_and(|i| i.kind.as_deref() == Some("playlist"))
+}
+
 /// Asks clients in turn until one lists video formats. `None` if none did.
 async fn probe(
     tools: &Toolchain,
@@ -199,13 +208,18 @@ async fn probe(
     let mut best: Option<Probe> = None;
     for (client, set) in CLIENTS.iter().enumerate() {
         let mut args = base_args(tools, *set, missing_pot);
-        args.extend(["--no-playlist", "--ignore-no-formats-error", "-J", "--"].map(String::from));
+        let flags = ["--no-playlist", "--flat-playlist", "--ignore-no-formats-error", "-J", "--"];
+        args.extend(flags.map(String::from));
         args.push(url.into());
         let info = match dump_json(tools, args, cancel).await {
             Ok(info) => info,
             Err(e) if e.is_retryable() => continue,
             Err(e) => return Err(e),
         };
+        // A link to a list has no formats of its own, whichever client asks.
+        if is_list(&info) {
+            return Ok(None);
+        }
         let heights = heights_of(&info);
         let Some(&max) = heights.last() else { continue };
         if best.as_ref().is_none_or(|b| b.heights.last() < Some(&max)) {
@@ -268,7 +282,9 @@ fn download_args(
             add(&["--playlist-end", &n.to_string()]);
         }
     } else {
-        add(&["--no-playlist"]);
+        // `--no-playlist` only covers links naming both a video and a list;
+        // a bare playlist or channel link gives its first entry.
+        add(&["--no-playlist", "--playlist-items", "1"]);
     }
     if request.wants_video() {
         let (height, mbps) = request.video_limits();
@@ -462,6 +478,7 @@ mod tests {
     fn playlist_only_when_asked() {
         let a = args(DownloadRequest { playlist: true, ..Default::default() });
         assert!(a.contains(&"--yes-playlist".into()) && !a.contains(&"--no-playlist".into()));
+        assert_eq!(pair(&args(DownloadRequest::default()), "--playlist-items").as_deref(), Some("1"));
     }
 
     #[test]

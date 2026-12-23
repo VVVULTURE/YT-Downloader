@@ -118,6 +118,9 @@ impl Android {
     /// Unpacks Python and the bundled yt-dlp from the APK after an install or
     /// upgrade. Blocking.
     pub fn prepare(&self) -> Result<(), Error> {
+        // The startup update check and a first download can both get here.
+        static UNPACKING: Mutex<()> = Mutex::new(());
+        let _one_at_a_time = UNPACKING.lock().unwrap_or_else(PoisonError::into_inner);
         let fail = |e: &dyn std::fmt::Display| tool_error("The app's components couldn't be unpacked.", e);
         let read_asset = |name: &str| -> Result<Vec<u8>, Error> {
             let name = std::ffi::CString::new(name).map_err(|e| fail(&e))?;
