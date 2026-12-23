@@ -275,7 +275,9 @@ jobs:
         if: always()
         with:
           name: android-screen
-          path: dist/android-screen.png
+          path: |
+            dist/android-screen.png
+            dist/android-logcat.txt
           if-no-files-found: ignore
 
   publish:

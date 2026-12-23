@@ -12,6 +12,7 @@ server=$!
 trap 'kill $server' EXIT
 
 adb install -r "$apk"
+adb logcat -G 8M
 adb logcat -c
 # 10.0.2.2 is the emulator's name for the machine running it.
 adb shell am start -n "$activity" -e selfcheck http://10.0.2.2:8000/tone.m4a
@@ -23,7 +24,11 @@ for _ in $(seq 90); do
 done
 echo "$result"
 if ! grep -q "SELFCHECK PASS" <<<"$result"; then
-  adb logcat -d | tail -n 300
+  # Keep the whole log; print what concerns the app and why it might be stuck.
+  mkdir -p dist
+  adb logcat -d >dist/android-logcat.txt
+  grep -E "YTDL|ytdownloader|ytdl_app|ANR in|lowmemorykiller|Fatal signal|FATAL" dist/android-logcat.txt | tail -n 200
+  adb shell ps -A -o PID,PPID,STAT,WCHAN,NAME | grep -E "ytdown|python|ffmpeg|qjs" || echo "no app process is running"
   exit 1
 fi
 
