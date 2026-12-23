@@ -1,0 +1,389 @@
+# Builds, tests and packages every platform.
+#   - A tag such as v3.1.0 publishes a GitHub Release with all the files
+#     (tags with a suffix, such as v3.1.0-rc.1, become pre-releases).
+#   - Pull requests and manual runs do the same work but publish nothing.
+# Signing secrets are optional; see docs/RELEASING.md.
+name: Build and release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  WASM_BINDGEN_VERSION: "0.2.130"
+  CARGO_NDK_VERSION: "4.1.2"
+  NDK_VERSION: "27.3.13750724"
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: v
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=${GITHUB_REF_NAME#v}
+          else
+            version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)
+          fi
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-2025, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev
+      - run: rustup component add rustfmt clippy && rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --exclude ytdl-web --all-targets --features ytdl-core/engine -- -D warnings
+      - run: cargo clippy -p ytdl-web --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo test --workspace --exclude ytdl-web --features ytdl-core/engine
+
+  windows:
+    needs: [version, test]
+    runs-on: windows-2025
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
+      WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask set-version "$VERSION"
+      - run: cargo build --release -p ytdl-app
+      - run: cargo xtask tools windows-x64 dist/tools
+      - name: Install Inno Setup
+        run: |
+          [ -f "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" ] || choco install innosetup --no-progress -y
+      - name: Sign the program
+        if: env.WINDOWS_CERT_BASE64 != ''
+        shell: pwsh
+        run: ./scripts/sign-windows.ps1 target/release/yt-downloader.exe
+      - run: cargo xtask package windows dist/tools "$VERSION" dist/release
+      - name: Sign the installer
+        if: env.WINDOWS_CERT_BASE64 != ''
+        shell: pwsh
+        run: ./scripts/sign-windows.ps1 (Get-Item dist/release/*-setup.exe).FullName
+      - name: Install the installer and check the installed program
+        shell: pwsh
+        run: |
+          $setup = (Get-Item dist/release/*-setup.exe).FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "installer exited with $($p.ExitCode)" }
+          $server = Start-Process python -ArgumentList '-m','http.server','8000','--directory','tests/fixtures' -PassThru
+          Start-Sleep 3
+          $app = "$env:ProgramFiles\YT Downloader\YT-Downloader.exe"
+          $p = Start-Process $app -ArgumentList '--self-check','http://127.0.0.1:8000/tone.m4a' -Wait -PassThru -RedirectStandardOutput check.txt
+          Stop-Process $server
+          Get-Content check.txt
+          if ($p.ExitCode -ne 0) { throw "self-check failed" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: dist/release/*
+          if-no-files-found: error
+
+  linux:
+    needs: [version, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: ubuntu-22.04
+          - arch: arm64
+            os: ubuntu-22.04-arm
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libxkbcommon-dev nasm xvfb libxkbcommon-x11-0 libegl1 libgl1
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        id: ffmpeg
+        with:
+          path: native
+          key: ffmpeg-linux-${{ matrix.arch }}-${{ hashFiles('scripts/build-native.sh') }}
+      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: scripts/build-native.sh "linux-$ARCH" native
+      - run: command -v wasm-bindgen || cargo install wasm-bindgen-cli --version "$WASM_BINDGEN_VERSION" --locked
+      - run: cargo xtask set-version "$VERSION"
+      - run: cargo build --release -p ytdl-app -p ytdl-server
+      - run: cargo xtask web
+      - run: cargo xtask tools "linux-$ARCH" dist/tools native
+      - name: Package
+        run: |
+          export APPIMAGETOOL="$(cargo xtask appimagetool)"
+          cargo xtask package linux dist/tools "$VERSION" "$ARCH" dist/release
+          cargo xtask package web dist/tools "$VERSION" "$ARCH" dist/release
+      - name: Check the .deb, the AppImage and their windows
+        run: |
+          python3 -m http.server 8000 --directory tests/fixtures >/dev/null 2>&1 &
+          sudo apt-get install -y ./dist/release/*.deb
+          yt-downloader --self-check http://127.0.0.1:8000/tone.m4a
+          APPIMAGE_EXTRACT_AND_RUN=1 ./dist/release/*.AppImage --self-check http://127.0.0.1:8000/tone.m4a
+          # The window has to open and stay open: timeout ending it is success.
+          status=0
+          xvfb-run -a env SLINT_BACKEND=winit-software timeout 10 yt-downloader || status=$?
+          test "$status" = 124
+      - name: Check the web bundle
+        run: |
+          python3 -m http.server 8001 --directory tests/fixtures >/dev/null 2>&1 &
+          mkdir bundle && tar -xzf dist/release/*-web-*.tar.gz -C bundle --strip-components=1
+          ALLOW_ANY_SITE=1 PORT=3000 DATA_DIR="$RUNNER_TEMP/data" bundle/ytdl-server &
+          scripts/smoke-web.sh http://127.0.0.1:3000 http://127.0.0.1:8001/tone.m4a
+          kill %2
+      - name: Check the container built from the bundle
+        run: |
+          docker build -t yt-downloader:test bundle
+          docker run -d --name web --network host -e PORT=3002 -e ALLOW_ANY_SITE=1 yt-downloader:test
+          scripts/smoke-web.sh http://127.0.0.1:3002 http://127.0.0.1:8001/tone.m4a || { docker logs web; exit 1; }
+          docker rm -f web
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux-${{ matrix.arch }}
+          path: dist/release/*
+          if-no-files-found: error
+
+  source-image:
+    # The Dockerfile that render.yaml deploys.
+    needs: [test]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t yt-downloader:source .
+      - run: |
+          python3 -m http.server 8001 --directory tests/fixtures >/dev/null 2>&1 &
+          docker run -d --name web --network host -e ALLOW_ANY_SITE=1 yt-downloader:source
+          scripts/smoke-web.sh http://127.0.0.1:3000 http://127.0.0.1:8001/tone.m4a || { docker logs web; exit 1; }
+
+  macos:
+    needs: [version, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            os: macos-15
+          - arch: x64
+            os: macos-15-intel
+    runs-on: ${{ matrix.os }}
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
+      MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - if: matrix.arch == 'x64'
+        run: command -v nasm || brew install nasm
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        id: ffmpeg
+        with:
+          path: native
+          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('scripts/build-native.sh') }}
+      - if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: MACOSX_DEPLOYMENT_TARGET=11.0 scripts/build-native.sh "macos-$ARCH" native
+      - run: cargo xtask set-version "$VERSION"
+      - run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release -p ytdl-app
+      - run: cargo xtask tools "macos-$ARCH" dist/tools native
+      - name: Import the signing certificate
+        if: env.MACOS_CERTIFICATE_BASE64 != ''
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(uuidgen)
+          echo "$MACOS_CERTIFICATE_BASE64" | base64 -D >"$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          rm "$RUNNER_TEMP/cert.p12"
+      - run: cargo xtask package macos dist/tools "$VERSION" "$ARCH" dist/release
+      - name: Notarize
+        if: env.MACOS_SIGNING_IDENTITY != '' && env.APPLE_APP_PASSWORD != ''
+        run: |
+          xcrun notarytool submit dist/release/*.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple dist/release/*.dmg
+      - name: Check the app inside the .dmg
+        run: |
+          python3 -m http.server 8000 --directory tests/fixtures >/dev/null 2>&1 &
+          hdiutil attach dist/release/*.dmg -mountpoint /tmp/dmg -nobrowse
+          cp -R "/tmp/dmg/YT Downloader.app" "$RUNNER_TEMP/"
+          hdiutil detach /tmp/dmg
+          codesign --verify --deep --strict "$RUNNER_TEMP/YT Downloader.app"
+          "$RUNNER_TEMP/YT Downloader.app/Contents/MacOS/yt-downloader" --self-check http://127.0.0.1:8000/tone.m4a
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-macos-${{ matrix.arch }}
+          path: dist/release/*
+          if-no-files-found: error
+
+  android-native:
+    needs: [test]
+    strategy:
+      fail-fast: false
+      matrix:
+        abi: [arm64-v8a, x86_64]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        id: native
+        with:
+          path: native/${{ matrix.abi }}
+          key: native-android-${{ matrix.abi }}-${{ env.NDK_VERSION }}-${{ hashFiles('scripts/build-native.sh') }}
+      - if: steps.native.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y nasm ninja-build
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION"
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" scripts/build-native.sh "android-${{ matrix.abi }}" "native/${{ matrix.abi }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: native-${{ matrix.abi }}
+          path: native/${{ matrix.abi }}
+          if-no-files-found: error
+
+  android:
+    needs: [version, android-native]
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 9.9.4
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      - run: command -v cargo-ndk || cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;$NDK_VERSION" "platforms;android-36" "build-tools;36.0.0"'
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: native-*
+          path: native-artifacts
+      - name: Restore the signing key
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/release.keystore"
+          echo "ANDROID_KEYSTORE=$RUNNER_TEMP/release.keystore" >>"$GITHUB_ENV"
+      - name: Build the APKs
+        run: |
+          for abi in arm64-v8a x86_64; do
+            mkdir -p "native/$abi" && cp native-artifacts/native-$abi/* "native/$abi/"
+            chmod +x "native/$abi"/{ffmpeg,ffprobe,qjs}
+          done
+          cargo xtask set-version "$VERSION"
+          ANDROID_NDK_HOME="$ANDROID_HOME/ndk/$NDK_VERSION" cargo xtask android native "$VERSION" dist/release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-android
+          path: dist/release/*
+          if-no-files-found: error
+
+  android-test:
+    needs: [android]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-android
+          path: apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: bash scripts/smoke-android.sh apk/*x86_64.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-screen
+          path: dist/android-screen.png
+          if-no-files-found: ignore
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [version, windows, linux, macos, android, android-test, source-image]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+      - run: cargo xtask checksums release
+      - name: Publish the web container image
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker run --privileged --rm tonistiigi/binfmt --install arm64 >/dev/null
+          for arch in x64:amd64 arm64:arm64; do
+            platform=${arch#*:}
+            mkdir -p "context/$platform"
+            tar -xzf release/*-web-linux-${arch%:*}.tar.gz -C "context/$platform" --strip-components=1
+            docker buildx build --platform "linux/$platform" --provenance=false \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              -t "$image:$VERSION-$platform" --push "context/$platform"
+          done
+          tags=(-t "$image:$VERSION")
+          case $VERSION in *-*) ;; *) tags+=(-t "$image:latest") ;; esac
+          docker buildx imagetools create "${tags[@]}" "$image:$VERSION-amd64" "$image:$VERSION-arm64"
+      - name: Create the release
+        run: |
+          flags=()
+          case $VERSION in *-*) flags+=(--prerelease) ;; esac
+          sed "s/@VERSION@/$VERSION/g" packaging/release-notes.md >notes.md
+          gh release create "$GITHUB_REF_NAME" release/* --verify-tag --title "YT Downloader $VERSION" \
+            --notes-file notes.md --generate-notes "${flags[@]}"

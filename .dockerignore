@@ -1,0 +1,7 @@
+/target
+/dist
+/.tools
+/.git
+/android
+**/node_modules
+cookies.txt

@@ -1,0 +1,7 @@
+# Assembled by cargo xtask android
+/.gradle
+/build
+/app/build
+/app/src/main/jniLibs
+/app/src/main/assets
+local.properties

@@ -1,0 +1,21 @@
+# systemd unit: unpack the bundle to /opt/yt-downloader, copy this file to
+# /etc/systemd/system/, then `systemctl enable --now yt-downloader`.
+[Unit]
+Description=YT Downloader web server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/opt/yt-downloader/ytdl-server
+Environment=PORT=3000 DATA_DIR=/var/lib/yt-downloader
+# Environment=ACCESS_PASSWORD=choose-one
+DynamicUser=yes
+StateDirectory=yt-downloader
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

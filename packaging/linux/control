@@ -1,0 +1,11 @@
+Package: yt-downloader
+Version: @VERSION@
+Section: video
+Priority: optional
+Architecture: @ARCH@
+Maintainer: VVVULTURE <noreply@users.noreply.github.com>
+Depends: libc6 (>= 2.35), libfontconfig1, libxkbcommon0, libegl1, libgl1, libxkbcommon-x11-0, libx11-6, libxcursor1, libxi6, libxrandr2
+Recommends: xdg-desktop-portal
+Homepage: https://github.com/VVVULTURE/YT-Downloader
+Description: Download music and videos
+ Search for or paste the address of a video and save it as MP3 or MP4.

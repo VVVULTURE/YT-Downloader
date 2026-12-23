@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="theme-color" content="#FF0000" />
+<title>YT Downloader</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="topbar">
+    <img class="brand-logo" src="favicon.svg" alt="" width="22" height="22" />
+    <span class="brand">YT Downloader</span>
+  </div>
+
+  <main class="card">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="music">MUSIC</button>
+      <button class="tab-btn" data-tab="video">VIDEO</button>
+    </div>
+
+    <!-- MUSIC TAB -->
+    <section class="tab-panel" id="panel-music">
+      <label for="m-link">YouTube URL / Search Term</label>
+      <input type="text" id="m-link" placeholder="Paste YouTube video URL, or leave blank to search" />
+
+      <label for="m-name">Artist Name</label>
+      <input type="text" id="m-name" placeholder="Artist" />
+
+      <label for="m-title">Song Name</label>
+      <input type="text" id="m-title" placeholder="Song Name" />
+
+      <label for="m-format">Format</label>
+      <select id="m-format">
+        <option value="mp3" selected>MP3 (audio)</option>
+        <option value="mp4">MP4 (music video)</option>
+      </select>
+
+      <label for="m-bitrate">Audio Bitrate (MP3)</label>
+      <div class="slider-row">
+        <input type="range" id="m-bitrate" min="0" max="4" step="1" value="4" />
+        <span class="slider-val" id="m-bitrate-val">320 kbps</span>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="m-playlist" />
+        If Video has list, Download everything
+      </label>
+
+      <div class="status" id="m-status" role="status">Waiting for request</div>
+      <div class="progress" id="m-progress" hidden><div></div></div>
+      <ul class="files" id="m-files"></ul>
+      <button class="download-btn" id="m-download">Download</button>
+      <button class="cancel-btn" id="m-cancel" hidden>Cancel</button>
+    </section>
+
+    <!-- VIDEO TAB -->
+    <section class="tab-panel hidden" id="panel-video">
+      <label for="v-link">YouTube URL / Search Term</label>
+      <input type="text" id="v-link" placeholder="Paste YouTube video URL, or leave blank to search" />
+
+      <label for="v-name">Creator Name</label>
+      <input type="text" id="v-name" placeholder="Creator" />
+
+      <label for="v-title">Title</label>
+      <input type="text" id="v-title" placeholder="Title" />
+
+      <label for="v-resolution">Resolution (max)</label>
+      <select id="v-resolution">
+        <option value="best">Best available</option>
+        <option value="2160">2160p (4K)</option>
+        <option value="1440">1440p</option>
+        <option value="1080" selected>1080p</option>
+        <option value="720">720p</option>
+        <option value="480">480p</option>
+        <option value="360">360p</option>
+      </select>
+
+      <label for="v-bitrate">Max Video Bitrate</label>
+      <div class="slider-row">
+        <input type="range" id="v-bitrate" min="0" max="7" step="1" value="7" />
+        <span class="slider-val" id="v-bitrate-val">Max</span>
+      </div>
+
+      <label class="checkbox-row">
+        <input type="checkbox" id="v-playlist" />
+        If Video has list, Download everything
+      </label>
+
+      <div class="status" id="v-status" role="status">Waiting for request</div>
+      <div class="progress" id="v-progress" hidden><div></div></div>
+      <ul class="files" id="v-files"></ul>
+      <button class="download-btn" id="v-download">Download MP4</button>
+      <button class="cancel-btn" id="v-cancel" hidden>Cancel</button>
+    </section>
+
+    <div class="password-row" id="password-row" hidden>
+      <label for="password">Access password</label>
+      <input type="password" id="password" autocomplete="current-password" />
+    </div>
+  </main>
+
+  <footer>
+    <span id="health-line">Checking server status…</span>
+    <p>Only download content you have the right to download.</p>
+  </footer>
+
+  <script type="module" src="boot.js"></script>
+</body>
+</html>
