@@ -22,7 +22,7 @@ env:
   CARGO_TERM_COLOR: always
   WASM_BINDGEN_VERSION: "0.2.130"
   CARGO_NDK_VERSION: "4.1.2"
-  NDK_VERSION: "27.3.13750724"
+  NDK_VERSION: "30.0.16248370"
 
 jobs:
   version:
@@ -181,77 +181,6 @@ jobs:
           docker run -d --name web --network host -e ALLOW_ANY_SITE=1 yt-downloader:source
           scripts/smoke-web.sh http://127.0.0.1:3000 http://127.0.0.1:8001/tone.m4a || { docker logs web; exit 1; }
 
-  macos:
-    needs: [version, test]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            os: macos-15
-          - arch: x64
-            os: macos-15-intel
-    runs-on: ${{ matrix.os }}
-    env:
-      VERSION: ${{ needs.version.outputs.version }}
-      ARCH: ${{ matrix.arch }}
-      MACOS_CERTIFICATE_BASE64: ${{ secrets.MACOS_CERTIFICATE_BASE64 }}
-      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-      MACOS_SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
-      APPLE_ID: ${{ secrets.APPLE_ID }}
-      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-    steps:
-      - uses: actions/checkout@v7
-      - if: matrix.arch == 'x64'
-        run: command -v nasm || brew install nasm
-      - uses: Swatinem/rust-cache@v2
-      # macOS is tested here, not in `test`: a shortage of Mac runners then
-      # holds up only the Mac files (and the publish step, which needs them).
-      - run: cargo test --workspace --exclude ytdl-web --features ytdl-core/engine
-      - uses: actions/cache@v6
-        id: ffmpeg
-        with:
-          path: native
-          key: ffmpeg-macos-${{ matrix.arch }}-${{ hashFiles('scripts/build-native.sh') }}
-      - if: steps.ffmpeg.outputs.cache-hit != 'true'
-        run: MACOSX_DEPLOYMENT_TARGET=11.0 scripts/build-native.sh "macos-$ARCH" native
-      - run: cargo xtask set-version "$VERSION"
-      - run: MACOSX_DEPLOYMENT_TARGET=11.0 cargo build --release -p ytdl-app
-      - run: cargo xtask tools "macos-$ARCH" dist/tools native
-      - name: Import the signing certificate
-        if: env.MACOS_CERTIFICATE_BASE64 != ''
-        run: |
-          keychain="$RUNNER_TEMP/signing.keychain-db"
-          password=$(uuidgen)
-          echo "$MACOS_CERTIFICATE_BASE64" | base64 -D >"$RUNNER_TEMP/cert.p12"
-          security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 3600 "$keychain"
-          security unlock-keychain -p "$password" "$keychain"
-          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
-          security list-keychains -d user -s "$keychain" login.keychain-db
-          rm "$RUNNER_TEMP/cert.p12"
-      - run: cargo xtask package macos dist/tools "$VERSION" "$ARCH" dist/release
-      - name: Notarize
-        if: env.MACOS_SIGNING_IDENTITY != '' && env.APPLE_APP_PASSWORD != ''
-        run: |
-          xcrun notarytool submit dist/release/*.dmg --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-          xcrun stapler staple dist/release/*.dmg
-      - name: Check the app inside the .dmg
-        run: |
-          python3 -m http.server 8000 --directory tests/fixtures >/dev/null 2>&1 &
-          hdiutil attach dist/release/*.dmg -mountpoint /tmp/dmg -nobrowse
-          cp -R "/tmp/dmg/YT Downloader.app" "$RUNNER_TEMP/"
-          hdiutil detach /tmp/dmg
-          codesign --verify --deep --strict "$RUNNER_TEMP/YT Downloader.app"
-          "$RUNNER_TEMP/YT Downloader.app/Contents/MacOS/yt-downloader" --self-check http://127.0.0.1:8000/tone.m4a
-      - uses: actions/upload-artifact@v7
-        with:
-          name: release-macos-${{ matrix.arch }}
-          path: dist/release/*
-          if-no-files-found: error
-
   android-native:
     needs: [test]
     strategy:
@@ -351,7 +280,7 @@ jobs:
 
   publish:
     if: github.ref_type == 'tag'
-    needs: [version, windows, linux, macos, android, android-test, source-image]
+    needs: [version, windows, linux, android, android-test, source-image]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

@@ -16,13 +16,13 @@ fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Looks next to the program, then where the Linux and macOS packages put it.
+/// Looks next to the program, then where the Linux packages put it.
 fn find_tools_dir() -> PathBuf {
     if let Some(dir) = std::env::var_os("YTDL_TOOLS_DIR") {
         return dir.into();
     }
     let exe_dir = std::env::current_exe().ok().and_then(|p| p.parent().map(Path::to_path_buf)).unwrap_or_default();
-    ["tools", "../lib/yt-downloader/tools", "../Resources/tools"]
+    ["tools", "../lib/yt-downloader/tools"]
         .iter()
         .map(|p| exe_dir.join(p))
         .find(|p| p.is_dir())
@@ -103,7 +103,7 @@ impl Platform for Desktop {
 
     fn pick_folder(&self, current: &Settings, mode: Mode, done: Box<dyn FnOnce(String)>) {
         let dialog = rfd::AsyncFileDialog::new().set_directory(self.folder(current, mode));
-        // Runs on the UI thread's own loop, as macOS requires.
+        // Runs on the UI thread's own loop.
         let _ = slint::spawn_local(async move {
             if let Some(folder) = dialog.pick_folder().await {
                 done(folder.path().display().to_string());

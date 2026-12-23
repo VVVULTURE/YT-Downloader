@@ -190,6 +190,14 @@ export component AppWindow inherits Window {
 
     init => { Palette.color-scheme = ColorScheme.dark; }
 
+    // On phones, leaving the text field stops the keyboard coming back each
+    // time the app is reopened during a download.
+    keyboard-sink := FocusScope { width: 0; height: 0; }
+    function begin-download(mode: int) {
+        if root.mobile { keyboard-sink.focus(); }
+        root.download(mode);
+    }
+
     VerticalLayout {
         // System bars and the on-screen keyboard on phones; zero on desktop.
         padding-top: root.safe-area-insets.top;
@@ -253,10 +261,10 @@ export component AppWindow inherits Window {
                                     can-paste: root.mobile;
                                     text <=> root.m-link;
                                     paste => { root.paste(0); }
-                                    accepted => { root.download(0); }
+                                    accepted => { root.begin-download(0); }
                                 }
-                                Field { label: "Artist Name"; placeholder: "Artist"; text <=> root.m-name; accepted => { root.download(0); } }
-                                Field { label: "Song Name"; placeholder: "Song Name"; text <=> root.m-title; accepted => { root.download(0); } }
+                                Field { label: "Artist Name"; placeholder: "Artist"; text <=> root.m-name; accepted => { root.begin-download(0); } }
+                                Field { label: "Song Name"; placeholder: "Song Name"; text <=> root.m-title; accepted => { root.begin-download(0); } }
                                 Caption { text: "Format"; }
                                 ComboBox {
                                     model: ["MP3 (audio)", "MP4 (music video)"];
@@ -272,7 +280,7 @@ export component AppWindow inherits Window {
                                 }
                                 CheckBox { text: "If Video has list, Download everything"; checked <=> root.m-playlist; }
                                 StatusBlock { status: root.m-status; }
-                                if !root.m-status.busy: Button { text: "Download"; primary: true; clicked => { root.download(0); } }
+                                if !root.m-status.busy: Button { text: "Download"; primary: true; clicked => { root.begin-download(0); } }
                                 if root.m-status.busy: Button { text: "Cancel"; clicked => { root.cancel(0); } }
                             }
                             if root.tab == 1: VerticalLayout {
@@ -284,10 +292,10 @@ export component AppWindow inherits Window {
                                     can-paste: root.mobile;
                                     text <=> root.v-link;
                                     paste => { root.paste(1); }
-                                    accepted => { root.download(1); }
+                                    accepted => { root.begin-download(1); }
                                 }
-                                Field { label: "Creator Name"; placeholder: "Creator"; text <=> root.v-name; accepted => { root.download(1); } }
-                                Field { label: "Title"; placeholder: "Title"; text <=> root.v-title; accepted => { root.download(1); } }
+                                Field { label: "Creator Name"; placeholder: "Creator"; text <=> root.v-name; accepted => { root.begin-download(1); } }
+                                Field { label: "Title"; placeholder: "Title"; text <=> root.v-title; accepted => { root.begin-download(1); } }
                                 Caption { text: "Resolution (max)"; }
                                 ComboBox {
                                     model: ["Best", "2160p", "1440p", "1080p", "720p", "480p", "360p"];
@@ -302,7 +310,7 @@ export component AppWindow inherits Window {
                                 }
                                 CheckBox { text: "If Video has list, Download everything"; checked <=> root.v-playlist; }
                                 StatusBlock { status: root.v-status; }
-                                if !root.v-status.busy: Button { text: "Download MP4"; primary: true; clicked => { root.download(1); } }
+                                if !root.v-status.busy: Button { text: "Download MP4"; primary: true; clicked => { root.begin-download(1); } }
                                 if root.v-status.busy: Button { text: "Cancel"; clicked => { root.cancel(1); } }
                             }
                         }

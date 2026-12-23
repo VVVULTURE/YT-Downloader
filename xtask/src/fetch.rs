@@ -121,8 +121,6 @@ pub fn tools(target: &str, dir: &Path, ffmpeg_from: Option<&Path>) -> Result {
         "windows-x64" => ("yt-dlp.exe", "x86_64-pc-windows-msvc"),
         "linux-x64" => ("yt-dlp_linux", "x86_64-unknown-linux-gnu"),
         "linux-arm64" => ("yt-dlp_linux_aarch64", "aarch64-unknown-linux-gnu"),
-        "macos-x64" => ("yt-dlp_macos", "x86_64-apple-darwin"),
-        "macos-arm64" => ("yt-dlp_macos", "aarch64-apple-darwin"),
         _ => return Err(format!("unknown target {target}").into()),
     };
     std::fs::create_dir_all(dir)?;

@@ -112,51 +112,6 @@ pub fn linux(tools: &Path, version: &str, arch: &str, out: &Path) -> Result {
         .arg(out.join(format!("YT-Downloader-{version}-linux-{arch}.AppImage"))))
 }
 
-/// `YT Downloader.app` in a `.dmg`. Signs with `MACOS_SIGNING_IDENTITY` when
-/// set, otherwise ad hoc.
-pub fn macos(tools: &Path, version: &str, arch: &str, out: &Path) -> Result {
-    let stage = target_dir().join("package/macos");
-    fresh(&stage)?;
-    let app = stage.join("YT Downloader.app/Contents");
-    write(app.join("Info.plist"), &template("macos/Info.plist", version)?)?;
-    std::fs::create_dir_all(app.join("MacOS"))?;
-    std::fs::copy(release_binary("yt-downloader"), app.join("MacOS/yt-downloader"))?;
-    executable(&app.join("MacOS/yt-downloader"))?;
-    copy_dir(tools, &app.join("Resources/tools"))?;
-    std::fs::copy(root().join("THIRD_PARTY_NOTICES.md"), app.join("Resources/THIRD_PARTY_NOTICES.md"))?;
-    let png = root().join("assets/YT-Downloader.png");
-    run(Command::new("sips")
-        .args(["-s", "format", "icns", "-z", "512", "512"])
-        .arg(&png)
-        .arg("--out")
-        .arg(app.join("Resources/icon.icns")))?;
-
-    let identity = std::env::var("MACOS_SIGNING_IDENTITY").ok().filter(|s| !s.is_empty());
-    let sign = |path: &Path| {
-        let mut c = Command::new("codesign");
-        c.args(["--force", "--sign", identity.as_deref().unwrap_or("-")]);
-        if identity.is_some() {
-            c.args(["--timestamp", "--options", "runtime", "--entitlements"])
-                .arg(root().join("packaging/macos/entitlements.plist"));
-        }
-        run(c.arg(path))
-    };
-    // Nested programs first, the bundle last.
-    for name in ["yt-dlp", "deno", "ffmpeg", "ffprobe"] {
-        sign(&app.join("Resources/tools").join(name))?;
-    }
-    sign(&stage.join("YT Downloader.app"))?;
-
-    // The usual drag-to-install target.
-    run(Command::new("ln").args(["-s", "/Applications"]).arg(stage.join("Applications")))?;
-    std::fs::create_dir_all(out)?;
-    let dmg = out.join(format!("YT-Downloader-{version}-macos-{arch}.dmg"));
-    run(Command::new("hdiutil")
-        .args(["create", "-volname", "YT Downloader", "-fs", "HFS+", "-format", "UDZO", "-ov", "-srcfolder"])
-        .arg(&stage)
-        .arg(&dmg))
-}
-
 /// Server, frontend and tools, ready to run or to build into a container.
 pub fn web(tools: &Path, version: &str, arch: &str, out: &Path) -> Result {
     let name = format!("YT-Downloader-{version}-web-linux-{arch}");

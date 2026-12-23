@@ -5,7 +5,7 @@ searching by artist and song, or creator and title. Written in Rust, for:
 
 | Edition | Get it |
 | --- | --- |
-| Windows, Linux, macOS | Installers on the [Releases](https://github.com/VVVULTURE/YT-Downloader/releases) page |
+| Windows, Linux | Installers on the [Releases](https://github.com/VVVULTURE/YT-Downloader/releases) page |
 | Android 7+ | APK on the Releases page |
 | Web | Self-hosted server: release bundle, container image or this repository |
 
@@ -33,8 +33,6 @@ Files land in `Music/YT-Music` and `Videos/YT-Videos` (Android:
 - **Windows**: run the setup program. It replaces an installed 2.x version.
 - **Linux**: `sudo apt install ./YT-Downloader-*.deb`, or make the `.AppImage`
   executable and run it.
-- **macOS**: open the `.dmg` and drag the app to Applications. Builds that are
-  not notarized need *System Settings → Privacy & Security → Open Anyway*.
 - **Android**: open the APK and allow installing from that source. Use
   `arm64-v8a` on phones.
 - **Web**: see [docs/WEB.md](docs/WEB.md).

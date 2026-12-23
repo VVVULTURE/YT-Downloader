@@ -21,7 +21,7 @@ The apps expect `yt-dlp`, `ffmpeg`, `ffprobe` and `deno` in one folder:
 
 ```sh
 cargo xtask tools windows-x64 tools                  # Windows
-scripts/build-native.sh linux-x64 native             # Linux and macOS first build FFmpeg
+scripts/build-native.sh linux-x64 native             # Linux first builds FFmpeg
 cargo xtask tools linux-x64 tools native             # (or: ... tools system, to use your own)
 ```
 
@@ -34,9 +34,9 @@ YTDL_TOOLS_DIR=$PWD/tools cargo run --release -p ytdl-app -- --self-check
 
 Linux needs `libfontconfig-dev` and `libxkbcommon-dev`. Installers:
 `cargo build --release -p ytdl-app`, then `cargo xtask package
-windows|linux|macos <tools> <version> ...` (run `cargo xtask` for the
+windows|linux <tools> <version> ...` (run `cargo xtask` for the
 arguments). Windows needs [Inno Setup 6](https://jrsoftware.org/isinfo.php),
-Linux needs `dpkg-deb`, and the `.dmg` must be built on a Mac.
+Linux needs `dpkg-deb`.
 
 ## Web
 
@@ -50,7 +50,7 @@ cargo run --release -p ytdl-server        # with WEB_DIR=dist/web TOOLS_DIR=tool
 ## Android
 
 Needed: JDK 17+, Gradle 9.9.4, the Android SDK (platform 36, build-tools 36.0.0,
-NDK 27.3.13750724), `cargo install cargo-ndk --version 4.1.2`, and
+NDK 30.0.16248370), `cargo install cargo-ndk --version 4.1.2`, and
 `rustup target add aarch64-linux-android x86_64-linux-android`.
 
 FFmpeg and QuickJS for Android are built on Linux (or taken from the `native-*`

@@ -34,10 +34,6 @@ base64 -w0 release.keystore
 **Windows** (a code-signing certificate as `.pfx`): `WINDOWS_CERT_BASE64`,
 `WINDOWS_CERT_PASSWORD`.
 
-**macOS** (Apple Developer ID): `MACOS_CERTIFICATE_BASE64` (`.p12`),
-`MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGNING_IDENTITY`; for notarization also
-`APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`.
-
 ## Updating what is bundled
 
 | Component | Where |

@@ -83,7 +83,6 @@ const USAGE: &str = "usage: cargo xtask <command>
   tools <target> <dir> [ffmpeg-dir]                fetch bundled programs
   package windows <tools> <version> <out>          Windows installer
   package linux <tools> <version> <x64|arm64> <out>    .deb and AppImage
-  package macos <tools> <version> <x64|arm64> <out>    .dmg
   package web <tools> <version> <x64|arm64> <out>      server bundle
   android <native-dir> <version> <out> [abi]       APKs
   appimagetool                                     fetch the AppImage packer
@@ -100,7 +99,6 @@ fn main() -> Result {
         ["tools", target, dir, ffmpeg] => fetch::tools(target, p(dir), Some(p(ffmpeg))),
         ["package", "windows", tools, version, out] => package::windows(p(tools), version, p(out)),
         ["package", "linux", tools, version, arch, out] => package::linux(p(tools), version, arch, p(out)),
-        ["package", "macos", tools, version, arch, out] => package::macos(p(tools), version, arch, p(out)),
         ["package", "web", tools, version, arch, out] => package::web(p(tools), version, arch, p(out)),
         ["android", native, version, out] => android::build(p(native), version, None, p(out)),
         ["android", native, version, out, abi] => android::build(p(native), version, Some(abi), p(out)),

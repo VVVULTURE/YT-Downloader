@@ -4,7 +4,7 @@
 #
 #   scripts/build-native.sh <target> <output-dir>
 #
-# target: linux-x64 | linux-arm64 | macos-x64 | macos-arm64 (build natively)
+# target: linux-x64 | linux-arm64 (build natively)
 #         android-arm64-v8a | android-x86_64 (needs ANDROID_NDK_HOME, on Linux)
 #
 # Network support is left out of FFmpeg: yt-dlp does the downloading itself and
@@ -28,7 +28,7 @@ jobs=$(getconf _NPROCESSORS_ONLN)
 fetch() { # url file sha256
   curl --fail --location --silent --show-error --retry 3 -o "$work/$2" "$1"
   local have
-  have=$( (command -v sha256sum >/dev/null && sha256sum "$work/$2" || shasum -a 256 "$work/$2") | cut -d' ' -f1)
+  have=$(sha256sum "$work/$2" | cut -d' ' -f1)
   [ "$have" = "$3" ] || { echo "checksum mismatch for $2: $have" >&2; exit 1; }
 }
 
@@ -36,7 +36,7 @@ cc=cc ar=ar ranlib=ranlib nm=nm strip=strip
 lame_host=() ffmpeg_cross=() ldflags=""
 abi=""
 case $target in
-  linux-x64 | linux-arm64 | macos-arm64 | macos-x64) ;;
+  linux-x64 | linux-arm64) ;;
   android-arm64-v8a | android-x86_64)
     abi=${target#android-}
     ndk=${ANDROID_NDK_HOME:?set ANDROID_NDK_HOME}
@@ -61,11 +61,8 @@ tar -C "$work" -xf "$work/ffmpeg.tar.xz"
 prefix=$work/prefix
 (
   cd "$work/lame-$LAME_VERSION"
-  # LAME 3.100's configure predates arm64 macOS; its own guesser is enough
-  # because only the library is built.
   CC=$cc AR=$ar RANLIB=$ranlib CFLAGS="-O3 -fPIC" ./configure ${lame_host[@]+"${lame_host[@]}"} \
-    --prefix="$prefix" --disable-shared --enable-static --disable-frontend --disable-decoder \
-    $([ "$target" = macos-arm64 ] && echo --build=arm-apple-darwin) >/dev/null
+    --prefix="$prefix" --disable-shared --enable-static --disable-frontend --disable-decoder >/dev/null
   make -j"$jobs" >/dev/null
   make install >/dev/null
 )

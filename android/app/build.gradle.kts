@@ -10,7 +10,7 @@ val keystore = providers.environmentVariable("ANDROID_KEYSTORE").orNull
 android {
     namespace = "io.github.vvvulture.ytdownloader"
     compileSdk = 36
-    ndkVersion = "27.3.13750724"
+    ndkVersion = "30.0.16248370"
 
     defaultConfig {
         applicationId = "io.github.vvvulture.ytdownloader"

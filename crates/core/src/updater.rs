@@ -18,8 +18,6 @@ pub fn asset_name() -> &'static str {
         "yt-dlp"
     } else if cfg!(windows) {
         "yt-dlp.exe"
-    } else if cfg!(target_os = "macos") {
-        "yt-dlp_macos"
     } else if cfg!(target_arch = "aarch64") {
         "yt-dlp_linux_aarch64"
     } else {
