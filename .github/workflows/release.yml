@@ -44,7 +44,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, windows-2025, macos-15]
+        os: [ubuntu-22.04, windows-2025]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -206,6 +206,9 @@ jobs:
       - if: matrix.arch == 'x64'
         run: command -v nasm || brew install nasm
       - uses: Swatinem/rust-cache@v2
+      # macOS is tested here, not in `test`: a shortage of Mac runners then
+      # holds up only the Mac files (and the publish step, which needs them).
+      - run: cargo test --workspace --exclude ytdl-web --features ytdl-core/engine
       - uses: actions/cache@v6
         id: ffmpeg
         with:
