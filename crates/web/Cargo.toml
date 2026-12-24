@@ -1,0 +1,21 @@
+[package]
+name = "ytdl-web"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+ytdl-core.workspace = true
+serde_json.workspace = true
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = [
+    "CssStyleDeclaration", "console", "DomTokenList", "Document", "Element",
+    "EventSource", "EventTarget", "Headers", "HtmlAnchorElement", "HtmlButtonElement",
+    "HtmlElement", "HtmlInputElement", "HtmlSelectElement", "Location", "MessageEvent",
+    "Node", "NodeList", "Request", "RequestInit", "Response", "Storage", "Window",
+] }

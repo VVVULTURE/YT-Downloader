@@ -1,0 +1,31 @@
+[package]
+name = "ytdl-core"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# Everything that touches processes, the filesystem or the network. Off for the
+# wasm web frontend, which only needs the models, validation and scoring.
+engine = ["dep:tokio", "dep:tokio-util", "dep:process-wrap", "dep:sha2", "dep:ureq"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url.workspace = true
+tokio = { workspace = true, optional = true, features = ["rt-multi-thread", "process", "io-util", "time", "sync", "macros", "fs"] }
+tokio-util = { workspace = true, optional = true }
+process-wrap = { workspace = true, optional = true, features = ["tokio1", "kill-on-drop", "process-group", "job-object", "creation-flags"] }
+sha2 = { workspace = true, optional = true }
+ureq = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "time"] }
+
+[[test]]
+name = "engine"
+harness = false
+required-features = ["engine"]

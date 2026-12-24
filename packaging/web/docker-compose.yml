@@ -1,0 +1,17 @@
+# docker compose up -d
+services:
+  yt-downloader:
+    build: .
+    # Or use the image published with each release instead of building:
+    # image: ghcr.io/vvvulture/yt-downloader:@VERSION@
+    ports:
+      - "3000:3000"
+    environment:
+      # ACCESS_PASSWORD: "choose-one"
+      MAX_ACTIVE_JOBS: "2"
+    volumes:
+      - data:/data
+      # - ./cookies.txt:/etc/secrets/cookies.txt:ro
+    restart: unless-stopped
+volumes:
+  data:

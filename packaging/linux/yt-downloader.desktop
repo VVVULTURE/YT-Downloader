@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=YT Downloader
+Comment=Download music and videos
+Exec=yt-downloader
+Icon=yt-downloader
+Terminal=false
+Categories=AudioVideo;Network;
+StartupWMClass=yt-downloader

@@ -1,0 +1,374 @@
+// The interface shared by the desktop and Android apps.
+import { AboutSlint, Button, CheckBox, ComboBox, LineEdit, ProgressIndicator, ScrollView, Slider, Palette } from "std-widgets.slint";
+
+export enum Tone { idle, busy, good, bad }
+
+export struct Status {
+    text: string,
+    tone: Tone,
+    // Negative when there is no progress to show.
+    progress: float,
+    busy: bool,
+}
+
+component Caption inherits Text {
+    color: #9aa0a6;
+    font-size: 13px;
+    wrap: word-wrap;
+}
+
+component Field inherits VerticalLayout {
+    in property <string> label;
+    in property <string> placeholder;
+    in property <bool> can-paste;
+    in-out property <string> text <=> edit.text;
+    callback paste();
+    callback accepted();
+    spacing: 5px;
+    Caption { text: root.label; }
+    HorizontalLayout {
+        spacing: 8px;
+        edit := LineEdit {
+            placeholder-text: root.placeholder;
+            accessible-label: root.label;
+            accepted => { root.accepted(); }
+        }
+        if root.can-paste: Button {
+            text: "Paste";
+            clicked => { root.paste(); }
+        }
+    }
+}
+
+// A slider over a short list of choices.
+component Choice inherits VerticalLayout {
+    in property <string> label;
+    in property <[string]> choices;
+    in property <bool> enabled: true;
+    in-out property <int> index;
+    callback changed();
+    spacing: 5px;
+    Caption { text: root.label; }
+    HorizontalLayout {
+        spacing: 12px;
+        Slider {
+            minimum: 0;
+            maximum: root.choices.length - 1;
+            value: root.index;
+            step: 1;
+            enabled: root.enabled;
+            accessible-label: root.label;
+            changed(v) => {
+                if root.index != round(v) {
+                    root.index = round(v);
+                    root.changed();
+                }
+            }
+        }
+        Text {
+            text: root.choices[root.index];
+            min-width: 76px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+    }
+}
+
+component StatusBlock inherits VerticalLayout {
+    in property <Status> status;
+    spacing: 6px;
+    Text {
+        text: root.status.text;
+        wrap: word-wrap;
+        font-size: 13px;
+        color: root.status.tone == Tone.good ? #2ecc71
+             : root.status.tone == Tone.bad ? #ef4444
+             : root.status.tone == Tone.busy ? #ffcc00 : #9aa0a6;
+    }
+    if root.status.progress >= 0: ProgressIndicator { progress: root.status.progress; }
+}
+
+component TabButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    height: 46px;
+    background: root.active ? #1e1f24 : #17181c;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        text: root.text;
+        font-weight: 600;
+        color: root.active ? #eaeaea : #9aa0a6;
+    }
+    Rectangle {
+        y: parent.height - 2px;
+        height: 2px;
+        background: root.active ? #3b82f6 : transparent;
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component FolderRow inherits VerticalLayout {
+    in property <string> label;
+    in property <string> path;
+    callback browse();
+    callback open();
+    spacing: 4px;
+    HorizontalLayout {
+        spacing: 8px;
+        Text { text: root.label; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; wrap: word-wrap; }
+        Button { text: "Browse"; clicked => { root.browse(); } }
+        Button { text: "Open"; clicked => { root.open(); } }
+    }
+    Caption { text: root.path; wrap: char-wrap; }
+}
+
+// A panel drawn over the window, for errors and the About box.
+component Dialog inherits Rectangle {
+    callback dismissed();
+    background: #000000b0;
+    TouchArea { }
+    Rectangle {
+        width: min(parent.width - 32px, 480px);
+        height: min(parent.height - 96px, content.preferred-height);
+        background: #25262c;
+        border-radius: 12px;
+        clip: true;
+        content := VerticalLayout {
+            padding: 20px;
+            spacing: 14px;
+            @children
+            Button { text: "Close"; clicked => { root.dismissed(); } }
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    title: "YT Downloader";
+    icon: @image-url("../../../assets/YT-Downloader.png");
+    preferred-width: 640px;
+    preferred-height: 860px;
+    min-width: 320px;
+    min-height: 420px;
+    background: #16171b;
+
+    in property <bool> mobile;
+    in property <string> version;
+
+    in-out property <int> tab: 0;
+
+    in-out property <string> m-link;
+    in-out property <string> m-name;
+    in-out property <string> m-title;
+    in-out property <int> m-format;
+    in-out property <int> m-bitrate: 4;
+    in-out property <bool> m-playlist: false;
+    in property <Status> m-status: { text: "Waiting for request", progress: -1 };
+
+    in-out property <string> v-link;
+    in-out property <string> v-name;
+    in-out property <string> v-title;
+    in-out property <int> v-resolution: 3;
+    in-out property <int> v-bitrate: 7;
+    in-out property <bool> v-playlist: false;
+    in property <Status> v-status: { text: "Waiting for request", progress: -1 };
+
+    in property <string> music-folder;
+    in property <string> video-folder;
+    in-out property <string> error-title;
+    in-out property <string> error-text;
+    in-out property <bool> about-open;
+
+    callback download(int);
+    callback cancel(int);
+    callback paste(int);
+    callback browse(int);
+    callback open-folder(int);
+    callback preferences-changed();
+
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    // On phones, leaving the text field stops the keyboard coming back each
+    // time the app is reopened during a download.
+    keyboard-sink := FocusScope { width: 0; height: 0; }
+    function begin-download(mode: int) {
+        if root.mobile { keyboard-sink.focus(); }
+        root.download(mode);
+    }
+
+    VerticalLayout {
+        // System bars and the on-screen keyboard on phones; zero on desktop.
+        padding-top: root.safe-area-insets.top;
+        padding-bottom: max(root.safe-area-insets.bottom, root.virtual-keyboard-size.height);
+        padding-left: root.safe-area-insets.left;
+        padding-right: root.safe-area-insets.right;
+
+        Rectangle {
+            height: 52px;
+            background: #1a1b20;
+            HorizontalLayout {
+                padding-left: 16px;
+                padding-right: 10px;
+                spacing: 10px;
+                Image {
+                    source: @image-url("../../../assets/YT-Downloader.png");
+                    width: 24px;
+                }
+                Text {
+                    text: "YT Downloader";
+                    font-size: 18px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { text: "About"; clicked => { root.about-open = true; } }
+                }
+            }
+        }
+
+        ScrollView {
+            content-width: self.visible-width;
+            HorizontalLayout {
+                alignment: center;
+                VerticalLayout {
+                    width: min(root.width - 24px, 620px);
+                    padding-top: 12px;
+                    padding-bottom: 20px;
+                    spacing: 14px;
+                    alignment: start;
+
+                    Rectangle {
+                        background: #1e1f24;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: #2c2d33;
+                        clip: true;
+                        VerticalLayout {
+                            HorizontalLayout {
+                                TabButton { text: "MUSIC"; active: root.tab == 0; clicked => { root.tab = 0; } }
+                                TabButton { text: "VIDEO"; active: root.tab == 1; clicked => { root.tab = 1; } }
+                            }
+                            if root.tab == 0: VerticalLayout {
+                                padding: 16px;
+                                spacing: 12px;
+                                Field {
+                                    label: "YouTube URL / Search Term";
+                                    placeholder: "Paste a video URL or 'Artist Song'";
+                                    can-paste: root.mobile;
+                                    text <=> root.m-link;
+                                    paste => { root.paste(0); }
+                                    accepted => { root.begin-download(0); }
+                                }
+                                Field { label: "Artist Name"; placeholder: "Artist"; text <=> root.m-name; accepted => { root.begin-download(0); } }
+                                Field { label: "Song Name"; placeholder: "Song Name"; text <=> root.m-title; accepted => { root.begin-download(0); } }
+                                Caption { text: "Format"; }
+                                ComboBox {
+                                    model: ["MP3 (audio)", "MP4 (music video)"];
+                                    current-index <=> root.m-format;
+                                    selected => { root.preferences-changed(); }
+                                }
+                                Choice {
+                                    label: "Audio Bitrate (MP3)";
+                                    choices: ["128 kbps", "160 kbps", "192 kbps", "256 kbps", "320 kbps"];
+                                    index <=> root.m-bitrate;
+                                    enabled: root.m-format == 0;
+                                    changed => { root.preferences-changed(); }
+                                }
+                                CheckBox { text: "If Video has list, Download everything"; checked <=> root.m-playlist; }
+                                StatusBlock { status: root.m-status; }
+                                if !root.m-status.busy: Button { text: "Download"; primary: true; clicked => { root.begin-download(0); } }
+                                if root.m-status.busy: Button { text: "Cancel"; clicked => { root.cancel(0); } }
+                            }
+                            if root.tab == 1: VerticalLayout {
+                                padding: 16px;
+                                spacing: 12px;
+                                Field {
+                                    label: "YouTube URL / Search Term";
+                                    placeholder: "Paste a video URL or 'Creator Title'";
+                                    can-paste: root.mobile;
+                                    text <=> root.v-link;
+                                    paste => { root.paste(1); }
+                                    accepted => { root.begin-download(1); }
+                                }
+                                Field { label: "Creator Name"; placeholder: "Creator"; text <=> root.v-name; accepted => { root.begin-download(1); } }
+                                Field { label: "Title"; placeholder: "Title"; text <=> root.v-title; accepted => { root.begin-download(1); } }
+                                Caption { text: "Resolution (max)"; }
+                                ComboBox {
+                                    model: ["Best", "2160p", "1440p", "1080p", "720p", "480p", "360p"];
+                                    current-index <=> root.v-resolution;
+                                    selected => { root.preferences-changed(); }
+                                }
+                                Choice {
+                                    label: "Max Video Bitrate";
+                                    choices: ["≤ 2 Mbps", "≤ 4 Mbps", "≤ 6 Mbps", "≤ 8 Mbps", "≤ 12 Mbps", "≤ 16 Mbps", "≤ 20 Mbps", "Max"];
+                                    index <=> root.v-bitrate;
+                                    changed => { root.preferences-changed(); }
+                                }
+                                CheckBox { text: "If Video has list, Download everything"; checked <=> root.v-playlist; }
+                                StatusBlock { status: root.v-status; }
+                                if !root.v-status.busy: Button { text: "Download MP4"; primary: true; clicked => { root.begin-download(1); } }
+                                if root.v-status.busy: Button { text: "Cancel"; clicked => { root.cancel(1); } }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        background: #1e1f24;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: #2c2d33;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 14px;
+                            FolderRow {
+                                label: "Video Output Folder";
+                                path: root.video-folder;
+                                browse => { root.browse(1); }
+                                open => { root.open-folder(1); }
+                            }
+                            FolderRow {
+                                label: "Music Output Folder";
+                                path: root.music-folder;
+                                browse => { root.browse(0); }
+                                open => { root.open-folder(0); }
+                            }
+                        }
+                    }
+
+                    Caption {
+                        text: "Only download content you have the right to download.";
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    if root.error-text != "": Dialog {
+        dismissed => { root.error-text = ""; }
+        Text { text: root.error-title; font-size: 17px; font-weight: 700; wrap: word-wrap; }
+        ScrollView {
+            min-height: 120px;
+            content-width: self.visible-width;
+            VerticalLayout {
+                alignment: start;
+                Text { text: root.error-text; wrap: word-wrap; font-size: 13px; }
+            }
+        }
+    }
+
+    if root.about-open: Dialog {
+        dismissed => { root.about-open = false; }
+        Text { text: "YT Downloader " + root.version; font-size: 17px; font-weight: 700; }
+        Text {
+            text: "Downloads are done by yt-dlp and converted by FFmpeg. Only download content you have the right to download.";
+            wrap: word-wrap;
+            font-size: 13px;
+        }
+        AboutSlint { }
+    }
+}
